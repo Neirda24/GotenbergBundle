@@ -346,6 +346,91 @@ class GotenbergBundle
     }
 
     #[DaggerFunction]
+    #[Doc('Run phpunit on every row of the matrix, in parallel in one engine. Returns a Markdown report.')]
+    public function phpunitMatrix(): string
+    {
+        return $this->matrixReport(
+            $this->getMatrix(),
+            'PHPUnit',
+            static fn (TestsGotenbergBundle $test): Directory => $test->phpunitResult(),
+            '#^(OK \(.+\)|Tests: .+)$#m',
+        );
+    }
+
+    #[DaggerFunction]
+    #[Doc('Run PHPStan on every Symfony version of the matrix, on its lowest PHP version, in parallel in one engine. Returns a Markdown report.')]
+    public function phpstanMatrix(): string
+    {
+        return $this->matrixReport(
+            $this->getMatrix(lowestPhpOnly: true),
+            'PHPStan',
+            static fn (TestsGotenbergBundle $test): Directory => $test->phpstanResult(),
+            '#^\s*(\[(?:OK|ERROR)\] .+?)\s*$#m',
+        );
+    }
+
+    /**
+     * @param list<array{name: string, symfony-version: string, php: string, minimum-stability: string, allow-failure: bool}> $matrix
+     * @param \Closure(TestsGotenbergBundle): Directory                                                                       $result
+     */
+    private function matrixReport(array $matrix, string $tool, \Closure $result, string $summaryPattern): string
+    {
+        $results = [];
+        $errors = [];
+        $all = core()->directory();
+        foreach ($matrix as $index => $row) {
+            try {
+                $results[$index] = $result($this->test($row['php'], $row['symfony-version'], $row['minimum-stability']));
+                $all = $all->withDirectory((string) $index, $results[$index]);
+            } catch (\Throwable $exception) {
+                $errors[$index] = $exception->getMessage();
+            }
+        }
+
+        try {
+            // One call for all the rows: the engine runs them in parallel.
+            $all->sync();
+        } catch (\Throwable) {
+            // A row that fails before its tool starts is reported below, when its own result is read.
+        }
+
+        $report = ["| Row | Result | {$tool} |", '| --- | --- | --- |'];
+        $outputs = [];
+        $failed = false;
+
+        foreach ($matrix as $index => $row) {
+            $exitCode = 1;
+            $output = $errors[$index] ?? '';
+            if (!isset($errors[$index])) {
+                try {
+                    $output = $results[$index]->file('output')->contents();
+                    $exitCode = (int) trim($results[$index]->file('exit-code')->contents());
+                } catch (\Throwable $exception) {
+                    $output = $exception->getMessage();
+                }
+            }
+
+            $outcome = '✅ passed';
+            if (0 !== $exitCode) {
+                $outcome = $row['allow-failure'] ? '⚠️ failed (allowed)' : '❌ failed';
+                $failed = $failed || !$row['allow-failure'];
+                $outputs[] = "\n### {$row['name']}\n\n```\n{$output}\n```";
+            }
+
+            $summary = 1 === preg_match($summaryPattern, $output, $matches) ? $matches[1] : '';
+            $report[] = "| {$row['name']} | {$outcome} | {$summary} |";
+        }
+
+        $report = implode("\n", [...$report, ...$outputs]);
+
+        if ($failed) {
+            throw new \RuntimeException("Some rows of the matrix failed.\n\n{$report}");
+        }
+
+        return $report;
+    }
+
+    #[DaggerFunction]
     #[Doc('Execute all tests within matrix (PHP version, Symfony version).')]
     #[ReturnsListOfType(TestsGotenbergBundle::class)]
     public function testsMatrix(

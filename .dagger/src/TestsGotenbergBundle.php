@@ -9,6 +9,7 @@ use Dagger\Attribute\DaggerObject;
 use Dagger\Attribute\Doc;
 use Dagger\Attribute\ReturnsListOfType;
 use Dagger\Container;
+use Dagger\Directory;
 use function Amp\async;
 use function Amp\Future\await;
 
@@ -104,9 +105,40 @@ final class TestsGotenbergBundle
         ;
     }
 
+    /** Runs phpunit without failing: its output and exit code go to the "output" and "exit-code" files. */
+    public function phpunitResult(): Directory
+    {
+        return $this->symfonyContainer
+            ->withExec(['sh', '-c', 'mkdir /result && ./vendor/bin/phpunit --display-all-issues > /result/output 2>&1; echo $? > /result/exit-code'])
+            ->directory('/result')
+        ;
+    }
+
     #[DaggerFunction]
     #[Doc('Run PHPStan and returns the container it ran in.')]
     public function phpstan(): string
+    {
+        return $this->symfonyContainer
+            ->withExec($this->phpstanCommand())
+            ->stdout()
+        ;
+    }
+
+    /** Runs PHPStan without failing: its output and exit code go to the "output" and "exit-code" files. */
+    public function phpstanResult(): Directory
+    {
+        $command = implode(' ', array_map(escapeshellarg(...), [...$this->phpstanCommand(), '--no-progress']));
+
+        return $this->symfonyContainer
+            ->withExec(['sh', '-c', "mkdir /result && {$command} > /result/output 2>&1; echo \$? > /result/exit-code"])
+            ->directory('/result')
+        ;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function phpstanCommand(): array
     {
         $majorMinorSymfonyVersion = $this->getMajorMinorSymfonyVersion();
 
@@ -119,10 +151,7 @@ final class TestsGotenbergBundle
             $cmd = [...$cmd, "--configuration={$phpstanSpecificFileName}"];
         }
 
-        return $this->symfonyContainer
-            ->withExec($cmd)
-            ->stdout()
-        ;
+        return $cmd;
     }
 
     #[DaggerFunction]

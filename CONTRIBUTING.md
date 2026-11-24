@@ -88,14 +88,17 @@ $ dagger --progress=logs call test --symfony-version='8.2.*' --minimum-stability
 $ # Show the matrix: maintained Symfony versions (symfony.com) x supported PHP versions (composer.json and php.net)
 $ dagger call matrix
 
+$ # Run the PHPUnit test suite with all supported version of both PHP and Symfony, as the CI does
+$ dagger call phpunit-matrix
+
 $ # Run all tests available with all supported version of both PHP and Symfony
 $ dagger --progress=logs call tests-matrix all
 
-$ # Show the same matrix with a single PHP version per Symfony version, as the PHPStan job of the CI uses it
+$ # Show the same matrix with a single PHP version per Symfony version, as PHPStan uses it in the CI
 $ dagger call matrix --lowest-php-only
 
-$ # Run PHPStan on it
-$ dagger --progress=logs call tests-matrix --lowest-php-only phpstan
+$ # Run PHPStan on it, as the CI does
+$ dagger call phpstan-matrix
 ```
 
 About the list of flags available (`dagger call test --help` or `dagger call tests-matrix --help`) :
