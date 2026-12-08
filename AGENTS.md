@@ -25,7 +25,7 @@ sources (URLs, HTML, Markdown, Office documents, etc.).
 
 ## Testing instructions with dagger (recommended)
 
-- Use [dagger v1.0.0-beta.28](https://docs.dagger.io/install)
+- Use [dagger v1.0.0-beta.31](https://docs.dagger.io/install)
 - Run `dagger check` to run every check (PHPStan, PHPUnit, dependencies, coding
 style, documentation, workflows) with the default symfony / php versions.
 - Run `dagger generate -y` to fix the coding style and generate the auto API

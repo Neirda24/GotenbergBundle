@@ -3,7 +3,7 @@ source = ".dagger"
 main = true
 
 [modules.dagger-php-sdk]
-source = "github.com/dagger/php-sdk@main"
+source = "github.com/dagger/php-sdk@dev/php-sdk-use-published-libs"
 
 [sdks.php]
 module = "dagger-php-sdk"

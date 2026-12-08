@@ -50,7 +50,7 @@ Ensure your changes work as expected by running the test suite:
 ### With dagger (recommended)
 #### Requirements
 
-Make sure you have [dagger v1.0.0-beta.28](https://docs.dagger.io/install) installed.
+Make sure you have [dagger v1.0.0-beta.31](https://docs.dagger.io/install) installed.
 After changing the module in `.dagger/src`, run
 
 ```shell

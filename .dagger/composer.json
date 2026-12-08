@@ -16,8 +16,10 @@
     "php": "^8.1",
     "amphp/amp": "^3.1",
     "composer/semver": "^3.4",
-    "dagger/dagger": "*@dev",
-    "revolt/event-loop": "^1.0"
+    "dagger/dagger": "dev-main",
+    "revolt/event-loop": "^1.0",
+    "dagger/module-clients": "*@dev",
+    "dagger/clients-core": "dev-main"
   },
   "autoload": {
     "psr-4": {

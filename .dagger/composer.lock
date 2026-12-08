@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b4d14dafb16dce9af9d0b7523fa0934b",
+    "content-hash": "eac93c716ccb11a9df2439f3bdedeccb",
     "packages": [
         {
             "name": "amphp/amp",
@@ -228,12 +228,55 @@
             "time": "2026-10-29T09:13:34+00:00"
         },
         {
+            "name": "dagger/clients-core",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/dagger/dagger-php-clients-core.git",
+                "reference": "cf5f619ba67e62630e0280760fee65c6099c4cde"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/dagger/dagger-php-clients-core/zipball/cf5f619ba67e62630e0280760fee65c6099c4cde",
+                "reference": "cf5f619ba67e62630e0280760fee65c6099c4cde",
+                "shasum": ""
+            },
+            "require": {
+                "dagger/dagger": "dev-main",
+                "php": ">=8.2"
+            },
+            "default-branch": true,
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Dagger\\": "generated/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "Apache-2.0"
+            ],
+            "description": "Dagger PHP SDK core client",
+            "homepage": "https://dagger.io",
+            "support": {
+                "issues": "https://github.com/dagger/dagger-php-clients-core/issues",
+                "source": "https://github.com/dagger/dagger-php-clients-core/tree/main"
+            },
+            "time": "2026-12-03T14:46:41+00:00"
+        },
+        {
             "name": "dagger/dagger",
             "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/dagger/dagger-php-sdk.git",
+                "reference": "5988c77d37eb3a506037b6b3eaa6d4ddaefd3dd6"
+            },
             "dist": {
-                "type": "path",
-                "url": "./sdk",
-                "reference": "16a5a204abf85465acdecb17dc22508c97f79b28"
+                "type": "zip",
+                "url": "https://api.github.com/repos/dagger/dagger-php-sdk/zipball/5988c77d37eb3a506037b6b3eaa6d4ddaefd3dd6",
+                "reference": "5988c77d37eb3a506037b6b3eaa6d4ddaefd3dd6",
+                "shasum": ""
             },
             "require": {
                 "carnage/php-graphql-client": "^1.15.0",
@@ -252,29 +295,51 @@
                 "phpunit/phpunit": "^12.4",
                 "squizlabs/php_codesniffer": "^4.0.2"
             },
+            "suggest": {
+                "dagger/clients-core": "The core API client, at the same version"
+            },
+            "default-branch": true,
             "type": "library",
             "autoload": {
-                "psr-4": {
-                    "Dagger\\": [
-                        "src/",
-                        "generated/"
-                    ]
-                },
                 "files": [
                     "src/functions.php"
-                ]
-            },
-            "autoload-dev": {
+                ],
                 "psr-4": {
-                    "Dagger\\Tests\\": "tests/",
-                    "DaggerModule\\": "tests/Unit/Module/Fixture/"
+                    "Dagger\\": "src/"
                 }
             },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "Apache-2.0"
             ],
             "description": "Dagger PHP SDK",
             "homepage": "https://dagger.io",
+            "support": {
+                "source": "https://github.com/dagger/dagger-php-sdk/tree/main"
+            },
+            "time": "2026-12-03T12:56:35+00:00"
+        },
+        {
+            "name": "dagger/module-clients",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "./sdk",
+                "reference": "0cecd1757d319fe8d6709719ab87b63e2110f560"
+            },
+            "require": {
+                "dagger/clients-core": "dev-main",
+                "dagger/dagger": "dev-main"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Dagger\\": "generated/"
+                }
+            },
+            "license": [
+                "Apache-2.0"
+            ],
             "transport-options": {
                 "relative": true
             }
@@ -2632,7 +2697,9 @@
     "aliases": [],
     "minimum-stability": "dev",
     "stability-flags": {
-        "dagger/dagger": 20
+        "dagger/clients-core": 20,
+        "dagger/dagger": 20,
+        "dagger/module-clients": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
