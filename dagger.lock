@@ -2,9 +2,9 @@
 # Any Dagger command may update this file; always commit it with your changes.
 # Run `dagger lock update` to refresh the pinned versions.
 [["version","2"]]
-["","git-latest",["github.com/dagger/sdk-helpers",["version","v1.0.11"]],"refs/tags/v1.0.11"]
-["","git-sha",["github.com/dagger/php-sdk","main"],"5d28e2dc4f9615f10f24e86200295b8c996f44a6"]
-["","git-sha",["github.com/dagger/sdk-helpers","refs/tags/v1.0.11"],"3be7456c40d9206b648ac44e418f30aa79bc6190"]
+["","git-latest",["github.com/dagger/sdk-helpers",["version","v1.0.13"]],"refs/tags/v1.0.13"]
+["","git-sha",["github.com/dagger/php-sdk","dev/php-sdk-use-published-libs"],"1ef2183e7c82e6d23ed8cb08f20aa6e172e9fdee"]
+["","git-sha",["github.com/dagger/sdk-helpers","refs/tags/v1.0.13"],"7472f0a11f0e7adfbe3241bf5275c85d0afec378"]
 ["","oci-sha",["docker.io/composer/composer:latest-bin"],"sha256:4eaf89f62eb9504807f2828f1829a71b7fcd202e89abe2f41c1fb2136068fbfb"]
 ["","oci-sha",["docker.io/library/node:26-alpine"],"sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5"]
 ["","oci-sha",["docker.io/library/php:8.1"],"sha256:76e563191d1ade120313a8736df24154d21da5155c0756f147c0b01bd19d9087"]
