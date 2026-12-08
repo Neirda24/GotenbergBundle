@@ -4,14 +4,14 @@
 | --- | --- |
 | Repository | dagger/php-sdk |
 | Kind | Bug |
-| Existing report | None found on 2026-11-23 |
-| Tested with | Dagger v1.0.0-beta.28 (856a3dac), php-sdk v1.1.0 (5d28e2d), macOS arm64 |
+| Existing report | None found on 2026-12-08 |
+| Tested with | Dagger `main` at 2511e7ae, php-sdk v1.4.1 (785f05f), macOS arm64, on 2026-12-08. First seen on v1.0.0-beta.28 with php-sdk v1.1.0 |
 
 ---
 
 ### What happened
 
-`dagger module init php` writes a `composer.json` with `"minimum-stability": "dev"` and no `prefer-stable`. Composer then resolves about 30 dependencies of the module to their development branches, for example:
+`dagger module init php` writes a `composer.json` with `"minimum-stability": "dev"` and no `prefer-stable`. Composer then resolves 27 of the module's dependencies to their development branches, for example:
 
 - `symfony/console` 7.4.x-dev
 - `guzzlehttp/guzzle` 8.7.x-dev
@@ -28,13 +28,13 @@ Each commit on one of those branches changes the `composer.lock` that generation
   +                "reference": "f6c6069a8bbf53bb4b8fa4342106d5b06471e3c0"
 ```
 
-That diff is the `symfony/console` entry. In CI, the staleness check would fail on unrelated pull requests.
+That diff is the `symfony/console` entry. In CI, the staleness check fails on unrelated pull requests.
 
 ### Steps to reproduce
 
 1. Run `dagger module init php --name my-module -y`, then `dagger generate -y`, and commit.
-2. Count the development versions in the lock: `grep -c '"version": ".*dev' .dagger/modules/my-module/composer.lock`.
-3. Wait until one of those branches gets a commit, then run `dagger check`.
+2. Count the development versions in the lock: `grep -c '"version": ".*dev' .dagger/modules/my-module/composer.lock` prints 27.
+3. Wait until one of those branches gets a commit, then run `dagger check`. To see it at once, replace the `reference` of `symfony/console` in the lock with its parent commit.
 
 ### Expected
 
@@ -42,8 +42,10 @@ The staleness check only fails when the module's sources or the SDK change.
 
 ### Fix that worked here
 
-Adding `"prefer-stable": true` to the module's `composer.json`, then `dagger generate -y`. Only `dagger/dagger` stays on a development version, which the `*@dev` requirement already allows. The staleness check then passed on every later run.
+Add `"prefer-stable": true` to the module's `composer.json`, delete the module's `composer.lock`, then run `dagger generate -y`. The lock then holds one development version, `dagger/dagger`, which the `*@dev` requirement already allows.
+
+Deleting the lock matters: generation runs `composer update --minimal-changes`, which keeps what the lock already pins. With `prefer-stable` alone, 17 development versions stayed.
 
 ### Suggestion
 
-Set `"prefer-stable": true` in the template. Removing `minimum-stability` altogether may work too, since `dagger/dagger` is required as `*@dev`; that one is not tested.
+Set `"prefer-stable": true` in the template (`templates/common/composer.json.tmpl`).

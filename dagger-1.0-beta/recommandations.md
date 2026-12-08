@@ -4,13 +4,27 @@ Nov 23, 2026 · Adrien Roches
 
 ## En bref
 
-La CI tourne sur Dagger v1.0.0-beta.28 : toutes ses commandes passent en local, sur un engine neuf comme sur un engine chaud, les 17 lignes de la matrice comprises. Sur GitHub, la PR de test passe aussi, et une stack de 6 PR applique les recommandations. Le cache GitHub Actions n'a jamais rien fait, et la 1.0 n'offre plus de cache distant gratuit : le gain vient de moins de démarrages d'engine : 23 par push avant le port, 3 au bout de la stack.
+La CI tourne sur Dagger v1.0.0-beta.28 : toutes ses commandes passent en local, sur un engine neuf comme sur un engine chaud, les 17 lignes de la matrice comprises. Sur GitHub, la PR de test passe aussi, et une stack de 6 PR applique les recommandations. Le cache GitHub Actions n'a jamais rien fait, et la 1.0 n'a plus de cache distant documenté : le gain vient de moins de démarrages d'engine : 23 par push avant le port, 3 au bout de la stack.
 
 Les trois priorités :
 
 1. Supprimer les étapes `actions/cache` et regrouper les vérifications dans un seul job, donc un seul engine.
 2. Passer les vérifications en `#[Check]`, la doc et le style en `#[Generate]` : `dagger check` devient la CI entière, en local comme sur GitHub.
 3. Épingler ce qui bouge seul (actions-up, php-cs-fixer, images `:latest`, ref du SDK) et committer un `dagger.lock` propre.
+
+## Revérifié le 8 décembre 2026
+
+Tout ce document a été recontrôlé le 8 décembre 2026 sur Dagger v1.0.0-beta.31, la dernière beta, et sur la branche `main` de dagger/dagger, qui s'annonce beta.32, avec php-sdk v1.4.1. Les recommandations tiennent. Ce qui change :
+
+- **`dagger check -l` affiche le nom complet des checks** depuis beta.31 (`codingStyle.stale`, `generate.stale`), avec leur module. Des noms uniques ne sont plus nécessaires.
+- **Un groupe de checks se lance par le début de son lien** : `dagger check coding-style`, sans `--check`. L'option `--check` compare la fin du chemin, et c'est voulu.
+- **`prefer-stable` ne suffit pas sur un lock existant.** Il faut aussi supprimer `.dagger/composer.lock` avant de régénérer, sinon 17 paquets restent sur leur branche de dev. Le module du bundle n'en a plus qu'un, `dagger/dagger`.
+- **Un check `stale` peut échouer à tort en local.** `dagger generate -y` date certains fichiers du 2 janvier 1980, et l'engine ne voit pas un fichier modifié dont la taille et la date n'ont pas changé. Après deux générations de suite, le check compare alors l'ancien contenu : `touch` sur le fichier le règle. La CI n'est pas touchée, car un checkout redate tous les fichiers.
+- **Le SDK PHP est en v1.4.1.** La recommandation 5 cite `dagger.io/sdk/php@v1.1.0` : prendre la dernière version étiquetée.
+- **La migration par défaut d'un module 0.x est refusée** dès le premier `dagger generate -y`, puisque le SDK installé sans ref est maintenant la v1.4.1. Sans effet sur le bundle, déjà migré.
+- **Cache distant.** Un client de cache distant est arrivé sur `main` le 7 décembre ([dagger/dagger#15273](https://github.com/dagger/dagger/pull/15273)), sans documentation : il demande une URL de cache et un jeton d'engine. Rien d'utilisable pour l'instant.
+
+Le détail est dans le [retour de test](feedback.md).
 
 ## Appliqué dans la stack
 
@@ -71,12 +85,12 @@ La décision à prendre : garder #12 si les minutes de runner et les jobs simult
 
 ## Pourquoi `.dagger/sdk` est commité
 
-Avec php-sdk v1.1.0, il n'y a pas d'autre montage qui marche : sans ce dossier le module ne se charge pas, et rien ne sait le recréer. Testé sur un clone de la branche :
+Avec php-sdk v1.1.0 comme avec la v1.4.1, il n'y a pas d'autre montage qui marche : sans ce dossier le module ne se charge pas, et rien ne sait le recréer. Testé sur un clone de la branche :
 
 | Cas | Résultat |
 | --- | --- |
 | `sdk/` présent mais ignoré par `.dagger/.gitignore` | Le module ne se charge plus : l'engine applique les `.gitignore` et ne voit pas l'entrypoint. |
-| `sdk/` absent, comme dans un checkout de CI | `dagger call` échoue. `dagger generate` ne recrée rien : le workspace ne se charge pas, et la commande sort quand même en code 0. |
+| `sdk/` absent, comme dans un checkout de CI | `dagger call` échoue. `dagger generate` ne recrée rien : le module est ignoré faute de se charger, et la commande sort quand même en code 0. |
 | `sdk/` présent, non suivi, exclu par `.git/info/exclude` | Fonctionne : l'engine ne lit pas ce fichier. Utile en local seulement, la CI n'aurait pas le dossier. |
 
 Le dossier contient l'entrypoint Dang (4 fichiers), le client PHP généré et le runtime du SDK, que Composer installe comme dépôt local. C'est la convention de Go (code généré commité, avec un check de fraîcheur), pas celle de PHP, où `vendor/` reste hors du dépôt.
@@ -90,12 +104,12 @@ La branche preview du SDK PHP ([dagger/php-sdk#53](https://github.com/dagger/php
 |  | SDK v1.1.0 (la stack) | Preview |
 | --- | --- | --- |
 | Fichiers dans `.dagger/sdk` | 215 | 8 |
-| Lignes dans `.dagger/sdk` | 18 870 | 585 |
+| Lignes dans `.dagger/sdk` | 18 876 | 591 |
 | Fichiers suivis dans `.dagger` | 227 | 20 |
 
 - **Ce qui marche.** La bascule se fait sans retouche à la main. Les 7 checks passent, comme les matrices PHPUnit (14 lignes) et PHPStan (4 lignes), en local et sur GitHub.
 - **Ce qui ne change pas.** Un checkout sans `sdk/` ne charge pas le module, et rien ne le recrée.
-- **Le risque en CI.** Le check `stale` du SDK échoue dès que `dev-main` avance : sur un runner l'engine est neuf à chaque job, et Composer reprend la dernière version. Simulé en local. Sur GitHub le check est passé au premier run, le jour de la génération.
+- **Le risque en CI.** Le check `stale` du SDK devrait échouer dès que `dev-main` avance : sur un runner l'engine est neuf à chaque job, et Composer reprend la dernière version. Simulé en local seulement : la branche n'a pas bougé depuis le 3 décembre. Sur GitHub le check est passé au premier run, le jour de la génération.
 - **Sur GitHub.** #13 passe : 3 jobs, 4 min 08 de runner et 2 min 22 d'attente, contre 4 min 56 et 3 min 07 pour #12. Un seul run de chaque : l'écart peut venir du runner autant que du SDK ou du passage de beta.28 à beta.31.
 
 La couche est la PR [#13](https://github.com/Neirda24/GotenbergBundle/pull/13), au sommet de la stack. Elle passe aussi la CI et les docs de beta.28 à beta.31, que la preview cible. L'échec de PHPStan vu avant le rebase venait de Symfony 8.2.0, pas de la preview : `1.x` le corrige.
@@ -135,7 +149,7 @@ Les commandes ont tourné en local (Mac, Docker) contre un engine lancé à part
 
 ## GitHub Actions : le cache
 
-Le cache actuel ne sert à rien : aucun job n'a jamais rien restauré ni sauvé. De plus, Dagger 1.0 n'a plus de cache distant gratuit pour des runners éphémères. Le vrai levier est de démarrer moins d'engines à froid, pas de mettre le cache de l'engine en cache.
+Le cache actuel ne sert à rien : aucun job n'a jamais rien restauré ni sauvé. De plus, Dagger 1.0 n'a plus de cache distant documenté pour des runners éphémères. Le vrai levier est de démarrer moins d'engines à froid, pas de mettre le cache de l'engine en cache.
 
 Le diagnostic :
 
@@ -149,7 +163,7 @@ Le diagnostic :
 | --- | --- | --- | --- |
 | A. Supprimer les 5 étapes `actions/cache` | Rien de perdu, un avertissement de moins dans 21 jobs sur 23 | Aucun | Oui, dans la PR du port |
 | B. Regrouper les jobs : un job qui enchaîne les vérifications dans le même engine (`dagger check` une fois les rôles en place, sinon plusieurs `dagger call` dans un seul job), plus la matrice | 6 démarrages à froid deviennent 1 ; le conteneur PHP et Symfony se construit une fois pour phpstan, php-cs-fixer, composer et la doc | Aucun. La matrice reste en 17 jobs pour le temps d'attente, ou passe dans le même engine avec `tests-matrix` si l'on préfère libérer des runners. | Oui |
-| C. `actions/cache` sur un `/var/lib/dagger` monté depuis le runner | Rien de documenté côté Dagger. L'état de l'engine atteint 6,4 Go après une CI complète, pour une limite de 10 Go par dépôt. | Sauvegarder et restaurer plusieurs Go par job coûte plus que ce que ça économise | Non |
+| C. `actions/cache` sur un `/var/lib/dagger` monté depuis le runner | Rien de documenté côté Dagger. L'état de l'engine atteint 6,4 Go après une CI complète, pour une limite par défaut de 10 Go par dépôt. | Sauvegarder et restaurer plusieurs Go par job coûte plus que ce que ça économise | Non |
 | D. Engine persistant auto-hébergé (hôte Docker avec volume, ou runners ARC), atteint par `DAGGER_ENGINE` | Cache chaud partout. C'est le modèle que la doc 1.0 recommande. | Une machine à maintenir, et des PR de forks qui exécutent du code sur cette machine | Seulement si SensioLabs a déjà cette infra |
 | E. Engines Dagger Cloud : `DAGGER_ENGINE=cloud` et l'input `cloud-token` | Cache persistant géré par Dagger | À partir de 20 $/mois (Starter). Aucune offre gratuite ni open source trouvée. | À demander à Dagger dans le retour de test |
 | F. Cloud Checks (`dagger cloud checks on`) | Plus de workflow : les checks tournent sur les engines Dagger et reviennent en statuts de commit | Un compte Team Dagger Cloud et l'app GitHub. Coût pour un dépôt public non documenté. Les PR de forks n'ont pas de secrets. | À évaluer une fois les `#[Check]` en place |
@@ -157,8 +171,8 @@ Le diagnostic :
 Ce qui n'existe plus :
 
 - `_EXPERIMENTAL_DAGGER_CACHE_CONFIG` et ses backends `gha` et `s3` : le client lit encore la variable, mais l'engine l'ignore depuis la v0.21.0 ([dagger/dagger#13405](https://github.com/dagger/dagger/issues/13405)).
-- Magicache : l'URL répond 404.
-- L'input `engine-stop` de dagger-for-github, qui servait à vider ce cache : c'est un no-op depuis la v8.
+- Magicache : il n'est plus documenté, et son URL répond 404.
+- L'input `engine-stop` de dagger-for-github, qui servait à vider ce cache : c'est un no-op depuis la v8.2.0.
 
 Sources : [dagger-for-github action.yml v8.4.1](https://github.com/dagger/dagger-for-github/blob/v8.4.1/action.yml), [doc 1.0 self-hosting](https://docs.dagger.io/self-hosting), [tarifs Dagger Cloud](https://dagger.io/pricing), logs du run GitHub du 23/11.
 
@@ -235,9 +249,9 @@ Le module tourne en 1.0 mais s'écrit encore comme en 0.x : `dagger call` partou
 
 Points testés pour les recommandations 1 et 2 :
 
-- Un `#[Check]` ou un `#[Generate]` posé sur un sous-objet atteint par une fonction sans argument obligatoire est bien trouvé. Il tourne sous le lien `gotenberg-bundle/<fonction>/<check>`. `dagger check -l` ne montre toutefois que le dernier segment, donc mieux vaut des noms uniques.
+- Un `#[Check]` ou un `#[Generate]` posé sur un sous-objet atteint par une fonction sans argument obligatoire est bien trouvé. Il tourne sous le lien `gotenberg-bundle/<fonction>/<check>`. `dagger check -l` montre le nom complet depuis beta.31 ; sur beta.28, il n'en montrait que le dernier segment.
 - Un check accepte des arguments optionnels et tourne avec leurs valeurs par défaut. `dagger check` ne couvre donc que la combinaison par défaut (dernière Symfony stable, sa PHP minimale). La matrice reste un `dagger call test --php-version … phpunit` par ligne.
-- `--check test` ou `--check 'test/*'` ne sélectionnent rien : on ne peut pas lancer un groupe de checks par son préfixe.
+- `--check test` ou `--check 'test/*'` ne sélectionnent rien, car cette option compare la fin du chemin. Un groupe se lance par le début de son lien, passé en argument simple.
 - `ci autofix` ne doit pas devenir un `#[Generate]`. Son check `stale` échouerait dès qu'une action GitHub publie une version. Il reste un `dagger call --auto-apply ci autofix`.
 
 ## Ordre proposé

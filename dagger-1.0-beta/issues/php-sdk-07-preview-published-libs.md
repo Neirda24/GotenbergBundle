@@ -5,7 +5,7 @@
 | Repository | dagger/php-sdk, as a comment on #53, or a reply to the Discord message |
 | Kind | Feedback on a draft pull request |
 | Existing report | The PR lists the `dev-main` refresh as a known limitation. Nothing found on CI, nor on a checkout without `sdk/` |
-| Tested with | Dagger v1.0.0-beta.31 (04ffbcb4), php-sdk `dev/php-sdk-use-published-libs` at 1ef2183, compared with `main` at 785f05f (v1.4.1), macOS arm64, on 2026-12-08 |
+| Tested with | Dagger v1.0.0-beta.31 (04ffbcb4) and `main` at 2511e7ae, php-sdk `dev/php-sdk-use-published-libs` at 1ef2183, compared with `main` at 785f05f (v1.4.1), macOS arm64, on 2026-12-08 |
 
 ---
 
@@ -15,9 +15,10 @@ The preview on a real module: the CI module of sensiolabs/GotenbergBundle, migra
 
 ### What works
 
-- **Size.** `.dagger/sdk` goes from 215 files and 18,870 lines to 8 files and 585 lines. The whole module folder goes from 227 tracked files to 20. On a fresh `dagger module init php`, I get 222 files and 21,760 lines on `main`, 15 files and 3,041 lines on the preview, which matches your numbers.
+- **Size.** `.dagger/sdk` goes from 215 files and 18,876 lines to 8 files and 591 lines. The whole module folder goes from 227 tracked files to 20. On a fresh `dagger module init php`, I get 222 files and 21,762 lines on `main`, 15 files and 3,043 lines on the preview.
 - **The switch.** No manual edit: generation added the three requirements to `composer.json` and removed the library from `sdk/`.
-- **Behaviour.** The module's functions behave the same. The checks that passed before still pass, the generators report nothing stale, and the 14 PHPUnit runs of the matrix pass in one engine in 31 s.
+- **Behaviour.** The module's functions behave the same. The seven checks pass, the generators report nothing stale, and the 14 PHPUnit runs of the matrix pass in one engine. On GitHub-hosted runners with beta.31, the whole CI passed on its first run.
+- **On `main`.** The module generated with beta.31 loads, regenerates to no change and passes its checks on an engine built from dagger/dagger `main`, which reports v1.0.0-beta.32.
 
 ### What does not change: `sdk/` still has to be committed
 
@@ -30,13 +31,15 @@ resolve module entrypoint source "./sdk/entrypoint": failed to make directory co
 - `dagger generate -y` prints `no changes to apply` and exits 0.
 - `dagger generate -y --require-load` fails with the error above.
 - `dagger call dagger-php-sdk mod --path .dagger generate` fails the same way.
-- With `sdk/` on disk but listed in the module's `.gitignore`, the module does not load either, and generation adds `!/sdk/` back.
+- With `sdk/` on disk but listed in the module's `.gitignore`, the module does not load either.
 
 So the commit is much smaller, but the eight files stay in Git.
 
-### One thing to watch before beta.32: the stale check in CI
+### A note on the known limitation: the stale check in CI
 
-`dagger-php-sdk/generate/stale` fails as soon as `dev-main` moves. I pinned `dagger/dagger` in `composer.lock` one commit back (046d54f instead of 5988c77) and ran the check:
+The PR lists the `dev-main` refresh as a limitation. In CI it should show as a failing `dagger-php-sdk/generate/stale` on the first run after each publish of `dagger/dagger` or `dagger/clients-core`, with no change in the repository: a GitHub-hosted runner starts a cold engine in every job, so the Composer step is never replayed from cache.
+
+I could only simulate it, since `dev-main` has not moved since 2026-12-03. With `dagger/dagger` pinned one commit back in `composer.lock` (046d54f instead of 5988c77), the check fails on beta.31 and on `main`:
 
 ```
 ! generated files are not up to date
@@ -45,4 +48,4 @@ diff --git a/.dagger/composer.lock b/.dagger/composer.lock
 +                "reference": "5988c77d37eb3a506037b6b3eaa6d4ddaefd3dd6",
 ```
 
-On a warm local engine the Composer step is replayed from cache, so the check passes. On a GitHub-hosted runner the engine is cold in every job, so the check fails on the first run after each publish of the library, with no change in the repository. The PR lists the refresh as a limitation; its effect on CI is worth a line there. A released version constraint at beta.32 should end it.
+A released version constraint at beta.32 should end it.

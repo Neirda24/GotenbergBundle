@@ -1,11 +1,11 @@
-# Migrating a 0.x module: `#[DefaultPath('.')]` silently changes meaning, and the README stops halfway
+# Migrating a 0.x module whose `source` is `.dagger`: the README's steps do not fit a PHP library, and the other route is not described
 
 | | |
 | --- | --- |
 | Repository | dagger/php-sdk |
-| Kind | Documentation gap, with a silent behaviour change |
-| Existing report | None found on 2026-11-23 |
-| Tested with | Dagger v1.0.0-beta.28 (856a3dac), php-sdk v1.1.0 (5d28e2d), macOS arm64 |
+| Kind | Documentation gap, a missing guard and a silent behaviour change |
+| Existing report | None found on 2026-12-08 |
+| Tested with | Dagger v1.0.0-beta.31 (04ffbcb4), php-sdk v1.4.1 (785f05f), macOS arm64, on 2026-12-08. First seen on v1.0.0-beta.28 with php-sdk v1.1.0 |
 
 ---
 
@@ -23,18 +23,17 @@ A module created with Dagger 0.x by `dagger init --sdk=php` has its manifest at 
 }
 ```
 
-`dagger workspace migrate -y` keeps that layout. With the PHP SDK module on `main`, `dagger generate -y` then refuses it:
+After `dagger workspace migrate -y`, the first `dagger generate -y` refuses that layout and points to the README:
 
 ```
-module at . is on the PHP runtime, which this SDK no longer generates,
-and cannot move to the generated entrypoint: its source is .dagger
+module at . is on the PHP runtime, which this SDK no longer generates, and cannot move to the generated entrypoint: its source is .dagger. See "Migrate from the built-in PHP runtime" in the php-sdk README
 ```
 
 ### What happened
 
-The README section "Migrate from the built-in PHP runtime" says to move `dagger-module.toml` into `.dagger/` and to drop `source` and `include`. Two things are left to discover.
+**1. The README's numbered steps cannot be applied to a PHP library.** They move `composer.json`, `composer.lock` and `src/` from the source directory up into the module directory, here the repository root. A library already has its own `composer.json` and `src/` there.
 
-**1. `dagger.toml` has to be edited by hand.** The README says so itself: "This README does not cover updating `dagger.toml` after such a move". What worked:
+**2. The other route is named, not described.** The README says that moving `dagger-module.toml` into the source directory also works, and that it "does not cover updating `dagger.toml` after such a move". What worked, with `source` and `include` removed from the moved manifest:
 
 ```toml
 [modules.GotenbergBundle]
@@ -43,25 +42,22 @@ main = true
 
 [sdks.php.scopes.".dagger"]
 is-module = true
-name = "GotenbergBundle"
 ```
 
-**2. `#[DefaultPath('.')]` no longer points to the repository root.** It now resolves to `.dagger/`, the directory of the manifest. Nothing fails: the functions run and read the wrong files. Here, a function that reads `composer.json` silently read `.dagger/composer.json`.
+**3. A forgotten scope key makes generation write into the project itself.** With the module's `source` changed to `.dagger` and the scope key left as `"."`, `dagger generate -y` exits 0 and treats the repository root as a module. It adds `"dagger/dagger": "*@dev"` and a path repository to the library's own `composer.json`, appends to the root `.gitignore`, and creates `dagger-module.toml` and `sdk/` at the root.
 
-The fix is `#[DefaultPath('/')]`, the workspace root. `#[Ignore]` still applies to it. The change only takes effect after `dagger generate -y`, because default paths are part of the generated entrypoint.
+**4. `#[DefaultPath('.')]` no longer points to the repository root.** It now resolves to `.dagger/`, the directory of the manifest. Nothing fails when the path exists in both places: the functions run and read the wrong files. Here, a function that reads `composer.json` silently read `.dagger/composer.json`. The fix is `#[DefaultPath('/')]`, the workspace root, and `#[Ignore]` still applies to it. The change only takes effect after `dagger generate -y`, because default paths are part of the generated entrypoint.
 
 ### Steps to reproduce
 
 1. Take a 0.x PHP module with `"source": ".dagger"` and a function that has `#[DefaultPath('.')] Directory $source`.
-2. Run `dagger workspace migrate -y`, then `dagger module update dagger-php-sdk@main`.
-3. Move the manifest as the README says, edit `dagger.toml` as above, add `!/composer.lock` to `.dagger/.gitignore` if a parent rule ignores it, and run `dagger generate -y`.
-4. Call the function and look at what `$source` contains.
+2. Run `dagger workspace migrate -y`, then `dagger generate -y`: refused.
+3. Move `dagger-module.toml` into `.dagger/`, remove `source` and `include` from it, and set the module's `source` to `.dagger` in `dagger.toml`. Run `dagger generate -y` before renaming the scope key: the root `composer.json` is modified.
+4. Undo that, rename the scope key to `".dagger"`, add `!/composer.lock` to `.dagger/.gitignore` if a parent rule ignores it, and run `dagger generate -y`.
+5. Call the function and look at what `$source` contains.
 
 ### Expected
 
-The README section covers the whole move:
-
-- the `dagger.toml` entries to write;
-- the change of meaning of relative default paths, and `#[DefaultPath('/')]` as its replacement.
-
-A warning at generation time, when a moved module still has relative default paths, would catch the silent part.
+- The README section describes the manifest-move route in full: the `dagger.toml` entries to write, and `#[DefaultPath('/')]` as the replacement for relative default paths.
+- Generation refuses a scope whose directory has no manifest, instead of creating a module there.
+- A warning at generation time, when a moved module still has relative default paths, would catch the silent part.

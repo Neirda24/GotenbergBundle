@@ -4,14 +4,14 @@
 | --- | --- |
 | Repository | dagger/php-sdk |
 | Kind | Documentation bug, plus a missing validation |
-| Existing report | None found on 2026-11-23. Related: dagger/dagger#13991 (open) discusses richer check results |
-| Tested with | Dagger v1.0.0-beta.28 (856a3dac), php-sdk v1.1.0 (5d28e2d), macOS arm64 |
+| Existing report | None found on 2026-12-08. Related: dagger/dagger#13991 (open) discusses richer check results |
+| Tested with | Dagger `main` at 2511e7ae, php-sdk v1.4.1 (785f05f), macOS arm64, on 2026-12-08. First seen on v1.0.0-beta.28 with php-sdk v1.1.0 |
 
 ---
 
 ### What happened
 
-The "Function roles" table of the README gives `Container` or `void` as the return type of a `#[Check]` function, and its example returns a `Container`:
+The "Function roles" table of the README gives "`Container` or `void`" as the return type of a `#[Check]` function, and its example returns a `Container`:
 
 ```php
 #[DaggerFunction, Check]
@@ -24,8 +24,10 @@ public function lint(): Container
 On a module at engine v1.0.0 or later, the engine refuses that function. Generation passes, then the module no longer loads:
 
 ```
-check GotenbergBundle.phpstan must return Void
+check GotenbergBundle.lint must return Void
 ```
+
+Dagger's own PHP reference page already says that a check must return `void`. The README is the one left behind.
 
 ### Steps to reproduce
 
