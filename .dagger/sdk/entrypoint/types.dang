@@ -97,6 +97,14 @@ type ModuleTypes {
             .withArg("symfonyContainer", typeDef.withOptional(true).withObject("Container"))
         )
         .withFunction(
+          function("phpunitMatrix", typeDef.withKind(TypeDefKind.STRING_KIND))
+            .withDescription("Run phpunit on every row of the matrix, in parallel in one engine. Returns a Markdown report.")
+        )
+        .withFunction(
+          function("phpstanMatrix", typeDef.withKind(TypeDefKind.STRING_KIND))
+            .withDescription("Run PHPStan on every Symfony version of the matrix, on its lowest PHP version, in parallel in one engine. Returns a Markdown report.")
+        )
+        .withFunction(
           function("testsMatrix", typeDef.withListOf(typeDef.withObject("TestsGotenbergBundle")))
             .withDescription("Execute all tests within matrix (PHP version, Symfony version).")
             .withArg("lowestPhpOnly", typeDef.withKind(TypeDefKind.BOOLEAN_KIND), description: "Keep a single row per Symfony version, on its lowest PHP version.", defaultValue: ("false" :: Dagger.JSON!))
