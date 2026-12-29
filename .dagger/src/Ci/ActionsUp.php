@@ -10,17 +10,19 @@ use Dagger\Attribute\Doc;
 use Dagger\Changeset;
 use Dagger\Container;
 use Dagger\Directory;
-use function Dagger\dag;
+use function Dagger\core;
 
 #[DaggerObject]
 final class ActionsUp
 {
+    private const PACKAGE = 'actions-up@2.1.0';
+
     private Container $actionsUpContainer;
 
     public function __construct(
         private Directory $source,
     ) {
-        $this->actionsUpContainer = dag()->container()->from('node:26-alpine')
+        $this->actionsUpContainer = core()->container()->from('node:26-alpine')
             ->withMountedDirectory('/app', $source)
             ->withWorkdir('/app')
         ;
@@ -33,7 +35,7 @@ final class ActionsUp
             ->withExec([
                 'npx',
                 '-y',
-                'actions-up',
+                self::PACKAGE,
                 '--dry-run',
                 '--json',
             ])
@@ -62,7 +64,7 @@ final class ActionsUp
                 ->withExec([
                     'npx',
                     '-y',
-                    'actions-up',
+                    self::PACKAGE,
                     '--dry-run',
                     '--yes',
                 ])
@@ -82,7 +84,7 @@ final class ActionsUp
             ->withExec([
                 'npx',
                 '-y',
-                'actions-up',
+                self::PACKAGE,
                 '--yes',
             ])
             ->directory('/app')

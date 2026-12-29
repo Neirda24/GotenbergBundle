@@ -6,32 +6,45 @@ namespace DaggerModule;
 
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
+use Dagger\Attribute\Check;
 use Dagger\Attribute\DaggerFunction;
 use Dagger\Attribute\DaggerObject;
-use Dagger\Attribute\DefaultPath;
 use Dagger\Attribute\Doc;
-use Dagger\Attribute\Ignore;
+use Dagger\Attribute\Generate;
 use Dagger\Attribute\ReturnsListOfType;
+use Dagger\Attribute\Up;
 use Dagger\Changeset;
 use Dagger\Container;
 use Dagger\Directory;
 use Dagger\Secret;
 use Dagger\Service;
+use Dagger\Workspace;
 use DaggerModule\Test\PhpCsFixer;
 use function Amp\async;
 use function Amp\Future\await;
-use function Dagger\dag;
+use function Dagger\core;
 
 #[DaggerObject]
 #[Doc('Module for GotenbergBundle')]
 class GotenbergBundle
 {
     private const DEFAULT_GOTENBERG_VERSION = '8.0';
+    private const COMPOSER_HOME = '/root/.composer';
+
+    private Directory $source;
+    private Directory $github;
+
+    #[DaggerFunction]
+    public function __construct(Workspace $ws)
+    {
+        $this->source = $ws->directory('/', exclude: ['.git', '.github', '.dagger/sdk', 'dagger.lock'], gitignore: true);
+        $this->github = $ws->directory('/.github');
+    }
 
     private function gotenbergContainer(
         string $gotenbergVersion = self::DEFAULT_GOTENBERG_VERSION,
     ): Container {
-        return dag()
+        return core()
             ->container()
             ->from("gotenberg/gotenberg:{$gotenbergVersion}")
         ;
@@ -50,16 +63,16 @@ class GotenbergBundle
         Directory $source,
         string $phpVersion,
     ): Container {
-        $aptCache = dag()->cacheVolume("apt-cache-{$phpVersion}");
-        $composerBin = dag()->container()->from('composer/composer:latest-bin')->file('/composer');
+        $aptCache = core()->cacheVolume("apt-cache-{$phpVersion}");
+        $composerBin = core()->container()->from('composer/composer:latest-bin')->file('/composer');
 
-        $composerCache = dag()->cacheVolume('composer-cache');
+        $composerCache = core()->cacheVolume('composer-cache');
 
-        $phpContainer = dag()
+        return core()
             ->container()
             ->from("php:{$phpVersion}")
             ->withMountedCache('/var/cache/apt/archives', $aptCache)
-            ->withMountedCache('/root/.composer/cache/files', $composerCache)
+            ->withMountedCache(self::COMPOSER_HOME.'/cache/files', $composerCache)
             ->withExec(['apt', 'update'])
             ->withExec(['apt', 'install', '--yes',
                 'git',
@@ -70,18 +83,10 @@ class GotenbergBundle
             ->withExec(['sh', '-c', 'php -m | grep -qx mbstring || docker-php-ext-install -j"$(nproc)" mbstring'])
             ->withMountedFile('/usr/bin/composer', $composerBin)
             ->withEnvVariable('COMPOSER_ALLOW_SUPERUSER', '1')
+            ->withEnvVariable('COMPOSER_HOME', self::COMPOSER_HOME)
+            ->withEnvVariable('PATH', '${PATH}:'.self::COMPOSER_HOME.'/vendor/bin', expand: true)
             ->withWorkdir('/GotenbergBundle')
             ->withMountedDirectory('/GotenbergBundle', $source)
-        ;
-
-        $globalDataDir = trim($phpContainer->withExec(['composer', 'global', 'config', 'data-dir'])->stdout());
-        $globalBinDir = trim($phpContainer->withExec(['composer', 'global', 'config', 'bin-dir'])->stdout());
-
-        return $phpContainer
-            ->withEnvVariable(
-                'PATH',
-                "{$phpContainer->envVariable('PATH')}:{$globalDataDir}/{$globalBinDir}",
-            )
         ;
     }
 
@@ -92,7 +97,7 @@ class GotenbergBundle
         string $minimumStability = 'stable',
         Container|null $phpContainer = null,
     ): Container {
-        ['php' => $phpVersion, 'symfony' => $symfonyVersion] = $this->resolveVersions($source, $phpVersion, $symfonyVersion);
+        ['php' => $phpVersion, 'symfony' => $symfonyVersion] = $this->resolveVersions($phpVersion, $symfonyVersion);
 
         $phpContainer ??= $this->phpContainer($source, $phpVersion);
 
@@ -115,7 +120,7 @@ class GotenbergBundle
      */
     private function fetchJson(string $url): array
     {
-        return json_decode(dag()->http($url)->contents(), associative: true, flags: \JSON_THROW_ON_ERROR);
+        return json_decode(core()->http($url)->contents(), associative: true, flags: \JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -126,9 +131,9 @@ class GotenbergBundle
      *
      * @return list<string>
      */
-    private function getSymfonyVersions(Directory $source, array $symfony): array
+    private function getSymfonyVersions(array $symfony): array
     {
-        $composerSymfonyConstraint = json_decode($source->file('composer.json')->contents(), associative: true)['require']['symfony/http-kernel'];
+        $composerSymfonyConstraint = json_decode($this->source->file('composer.json')->contents(), associative: true)['require']['symfony/http-kernel'];
 
         return [
             // e.g. "^6.4 || ^7.0 || ^8.0" in composer.json and ["5.4", "6.4"] on symfony.com give 6.4.
@@ -143,12 +148,12 @@ class GotenbergBundle
      *
      * @return list<array{name: string, symfony-version: string, php: string, minimum-stability: string, allow-failure: bool}>
      */
-    private function getMatrix(Directory $source, bool $lowestPhpOnly = false): array
+    private function getMatrix(bool $lowestPhpOnly = false): array
     {
         $symfony = $this->fetchJson('https://symfony.com/releases.json');
 
         // e.g. ">=8.1" in composer.json and ["8.2", ..., "8.5"] on php.net give 8.1 to 8.5.
-        $composerPhpConstraint = json_decode($source->file('composer.json')->contents(), associative: true)['require']['php'];
+        $composerPhpConstraint = json_decode($this->source->file('composer.json')->contents(), associative: true)['require']['php'];
         // ">=8.1" -> "8.1.0.0" -> "8.1"
         preg_match('#^\d+\.\d+#', (new VersionParser())->parseConstraints($composerPhpConstraint)->getLowerBound()->getVersion(), $minPhpVersion);
         $phpVersions = [$minPhpVersion[0]];
@@ -162,7 +167,7 @@ class GotenbergBundle
         preg_match('#^\d+\.\d+#', $symfony['symfony_versions']['next'], $nextSymfonyVersion);
 
         $matrix = [];
-        foreach (array_unique([...$this->getSymfonyVersions($source, $symfony), $nextSymfonyVersion[0]]) as $symfonyVersion) {
+        foreach (array_unique([...$this->getSymfonyVersions($symfony), $nextSymfonyVersion[0]]) as $symfonyVersion) {
             $isNext = $nextSymfonyVersion[0] === $symfonyVersion;
             // "8.4.0" -> "8.4"
             preg_match('#^\d+\.\d+#', $symfony['min_php_requirements'][$symfonyVersion], $minPhpVersion);
@@ -212,7 +217,7 @@ class GotenbergBundle
      *
      * @return array{php: string, symfony: string}
      */
-    private function resolveVersions(Directory $source, string|null $phpVersion, string|null $symfonyVersion): array
+    private function resolveVersions(string|null $phpVersion, string|null $symfonyVersion): array
     {
         $phpVersion = null !== $phpVersion ? trim($phpVersion) : null;
         $symfonyVersion = null !== $symfonyVersion ? trim($symfonyVersion) : null;
@@ -231,7 +236,7 @@ class GotenbergBundle
             $symfonyMinorVersion = $symfony['latest_stable_version'];
         } else {
             $versions = array_filter(
-                $this->getSymfonyVersions($source, $symfony),
+                $this->getSymfonyVersions($symfony),
                 static function (string $version) use ($symfony, $phpVersion): bool {
                     // "8.4.0" -> "8.4", as version_compare('8.4', '8.4.0') returns -1.
                     preg_match('#^\d+\.\d+#', $symfony['min_php_requirements'][$version], $matches);
@@ -254,87 +259,98 @@ class GotenbergBundle
     #[DaggerFunction]
     #[Doc('Output the test matrix (maintained Symfony versions x supported PHP versions) as JSON.')]
     public function matrix(
-        #[DefaultPath('.')]
-        #[Ignore(
-            './.github/',
-            './.phpunit.cache/',
-            './.coverage/',
-            './var/',
-            './vendor/',
-        )]
-        Directory $source,
         #[Doc('Keep a single row per Symfony version, on its lowest PHP version.')]
         bool $lowestPhpOnly = false,
     ): string {
-        return json_encode($this->getMatrix($source, $lowestPhpOnly), \JSON_THROW_ON_ERROR);
+        return json_encode($this->getMatrix($lowestPhpOnly), \JSON_THROW_ON_ERROR);
     }
 
     #[DaggerFunction]
+    #[Check]
+    #[Doc('Static analysis with PHPStan, on the default PHP and Symfony versions.')]
+    public function phpstan(): void
+    {
+        $this->test()->phpstan();
+    }
+
+    #[DaggerFunction]
+    #[Check]
+    #[Doc('PHPUnit test suite, on the default PHP and Symfony versions.')]
+    public function phpunit(): void
+    {
+        $this->test()->phpunit();
+    }
+
+    #[DaggerFunction]
+    #[Check]
+    #[Doc('Every dependency the code uses is declared in composer.json.')]
+    public function dependencies(): void
+    {
+        $this->test()->validateDependencies();
+    }
+
+    #[DaggerFunction]
+    #[Check]
+    #[Doc('Audit of the GitHub workflows with zizmor.')]
+    public function zizmor(): void
+    {
+        $this->ci()->zizmor()->check()->sync();
+    }
+
+    #[DaggerFunction]
+    #[Generate]
     #[Doc('Generates documentation and returns the ChangeSet to apply locally.')]
     public function generateDocs(
-        #[DefaultPath('.')]
-        #[Ignore(
-            './.github/',
-            './.phpunit.cache/',
-            './.coverage/',
-            './var/',
-            './vendor/',
-        )]
-        Directory $source,
         Container|null $symfonyContainer = null,
     ): Changeset {
-        $symfonyContainer ??= $this->symfonyContainer($source);
+        $symfonyContainer ??= $this->symfonyContainer($this->source);
 
-        $generatedDocs = dag()->directory()->withDirectory('./docs', $symfonyContainer
+        $generatedDocs = core()->directory()->withDirectory('./docs', $symfonyContainer
             ->withExec(['./docs/generate.php'])
             ->directory('./docs'),
         );
 
-        return $generatedDocs->changes(dag()->directory()->withDirectory('./docs', $source->directory('./docs')));
+        return $generatedDocs->changes(core()->directory()->withDirectory('./docs', $this->source->directory('./docs')));
+    }
+
+    #[DaggerFunction]
+    #[Generate]
+    #[Doc('Fix the coding style with php-cs-fixer.')]
+    public function codingStyle(): Changeset
+    {
+        return $this->phpCsFixer()->fix();
+    }
+
+    #[DaggerFunction]
+    #[Up]
+    #[Doc('A Gotenberg server on port 3000.')]
+    public function gotenberg(
+        string $gotenbergVersion = self::DEFAULT_GOTENBERG_VERSION,
+    ): Service {
+        return $this->gotenbergService($gotenbergVersion);
     }
 
     #[DaggerFunction]
     #[Doc('Run php-cs-fixer. Returns the Directory diff.')]
     public function phpCsFixer(
-        #[DefaultPath('.')]
-        #[Ignore(
-            './.github/',
-            './.phpunit.cache/',
-            './.coverage/',
-            './var/',
-            './vendor/',
-        )]
-        Directory $source,
         Container|null $symfonyContainer = null,
     ): PhpCsFixer {
-        $symfonyContainer ??= $this->symfonyContainer($source);
+        $symfonyContainer ??= $this->symfonyContainer($this->source);
 
-        return new PhpCsFixer($source, $symfonyContainer);
+        return new PhpCsFixer($this->source, $symfonyContainer);
     }
 
     #[DaggerFunction]
     #[Doc('Provide a container with all dependencies installed and ready to run tests.')]
     public function ci(
-        #[DefaultPath('./.github/')]
-        Directory $source,
-
         Secret|null $ghAuthToken = null,
     ): CiGotenbergBundle {
-        return new CiGotenbergBundle($source, $ghAuthToken);
+        return new CiGotenbergBundle($this->github, $ghAuthToken);
     }
 
     #[DaggerFunction]
     #[Doc('Provide a container with all dependencies installed and ready to run tests.')]
     public function test(
-        #[DefaultPath('.')]
-        #[Ignore(
-            './.github/',
-            './.phpunit.cache/',
-            './.coverage/',
-            './var/',
-            './vendor/',
-        )]
-        Directory $source,
         #[Doc('Defaults to the minimum PHP version of the latest stable Symfony version.')]
         string|null $phpVersion = null,
         #[Doc('Defaults to the latest stable Symfony version.')]
@@ -342,31 +358,107 @@ class GotenbergBundle
         string $minimumStability = 'stable',
         Container|null $symfonyContainer = null,
     ): TestsGotenbergBundle {
-        $symfonyContainer ??= $this->symfonyContainer($source, $phpVersion, $symfonyVersion, $minimumStability);
+        $symfonyContainer ??= $this->symfonyContainer($this->source, $phpVersion, $symfonyVersion, $minimumStability);
 
         return new TestsGotenbergBundle($symfonyContainer);
+    }
+
+    #[DaggerFunction]
+    #[Doc('Run phpunit on every row of the matrix, in parallel in one engine. Returns a Markdown report.')]
+    public function phpunitMatrix(): string
+    {
+        return $this->matrixReport(
+            $this->getMatrix(),
+            'PHPUnit',
+            static fn (TestsGotenbergBundle $test): Directory => $test->phpunitResult(),
+            '#^(OK \(.+\)|Tests: .+)$#m',
+        );
+    }
+
+    #[DaggerFunction]
+    #[Doc('Run PHPStan on every Symfony version of the matrix, on its lowest PHP version, in parallel in one engine. Returns a Markdown report.')]
+    public function phpstanMatrix(): string
+    {
+        return $this->matrixReport(
+            $this->getMatrix(lowestPhpOnly: true),
+            'PHPStan',
+            static fn (TestsGotenbergBundle $test): Directory => $test->phpstanResult(),
+            '#^\s*(\[(?:OK|ERROR)\] .+?)\s*$#m',
+        );
+    }
+
+    /**
+     * @param list<array{name: string, symfony-version: string, php: string, minimum-stability: string, allow-failure: bool}> $matrix
+     * @param \Closure(TestsGotenbergBundle): Directory                                                                       $result
+     */
+    private function matrixReport(array $matrix, string $tool, \Closure $result, string $summaryPattern): string
+    {
+        $results = [];
+        $errors = [];
+        $all = core()->directory();
+        foreach ($matrix as $index => $row) {
+            try {
+                $results[$index] = $result($this->test($row['php'], $row['symfony-version'], $row['minimum-stability']));
+                $all = $all->withDirectory((string) $index, $results[$index]);
+            } catch (\Throwable $exception) {
+                $errors[$index] = $exception->getMessage();
+            }
+        }
+
+        try {
+            // One call for all the rows: the engine runs them in parallel.
+            $all->sync();
+        } catch (\Throwable) {
+            // A row that fails before its tool starts is reported below, when its own result is read.
+        }
+
+        $report = ["| Row | Result | {$tool} |", '| --- | --- | --- |'];
+        $outputs = [];
+        $failed = false;
+
+        foreach ($matrix as $index => $row) {
+            $exitCode = 1;
+            $output = $errors[$index] ?? '';
+            if (!isset($errors[$index])) {
+                try {
+                    $output = $results[$index]->file('output')->contents();
+                    $exitCode = (int) trim($results[$index]->file('exit-code')->contents());
+                } catch (\Throwable $exception) {
+                    $output = $exception->getMessage();
+                }
+            }
+
+            $outcome = '✅ passed';
+            if (0 !== $exitCode) {
+                $outcome = $row['allow-failure'] ? '⚠️ failed (allowed)' : '❌ failed';
+                $failed = $failed || !$row['allow-failure'];
+                $outputs[] = "\n### {$row['name']}\n\n```\n{$output}\n```";
+            }
+
+            $summary = 1 === preg_match($summaryPattern, $output, $matches) ? $matches[1] : '';
+            $report[] = "| {$row['name']} | {$outcome} | {$summary} |";
+        }
+
+        $report = implode("\n", [...$report, ...$outputs]);
+
+        if ($failed) {
+            throw new \RuntimeException("Some rows of the matrix failed.\n\n{$report}");
+        }
+
+        return $report;
     }
 
     #[DaggerFunction]
     #[Doc('Execute all tests within matrix (PHP version, Symfony version).')]
     #[ReturnsListOfType(TestsGotenbergBundle::class)]
     public function testsMatrix(
-        #[DefaultPath('.')]
-        #[Ignore(
-            './.github/',
-            './.phpunit.cache/',
-            './.coverage/',
-            './var/',
-            './vendor/',
-        )]
-        Directory $source,
         #[Doc('Keep a single row per Symfony version, on its lowest PHP version.')]
         bool $lowestPhpOnly = false,
     ): array {
         $tests = [];
 
-        foreach ($this->getMatrix($source, $lowestPhpOnly) as $row) {
-            $tests[] = async(fn () => $this->test($source, $row['php'], $row['symfony-version'], $row['minimum-stability']));
+        foreach ($this->getMatrix($lowestPhpOnly) as $row) {
+            $tests[] = async(fn () => $this->test($row['php'], $row['symfony-version'], $row['minimum-stability']));
         }
 
         $result = [];

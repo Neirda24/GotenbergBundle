@@ -6,26 +6,26 @@ namespace DaggerModule\Test;
 
 use Dagger\Attribute\DaggerFunction;
 use Dagger\Attribute\DaggerObject;
-use Dagger\Attribute\DefaultPath;
 use Dagger\Attribute\Doc;
 use Dagger\Changeset;
 use Dagger\Container;
 use Dagger\Directory;
 use GraphQL\Exception\QueryError;
-use function Dagger\dag;
+use function Dagger\core;
 
 #[DaggerObject]
 final class PhpCsFixer
 {
+    private const PACKAGE = 'friendsofphp/php-cs-fixer:3.95.32';
+
     private Container $symfonyContainer;
 
     public function __construct(
-        #[DefaultPath('.')]
         private Directory $source,
         Container $symfonyContainer,
     ) {
         $this->symfonyContainer = $symfonyContainer
-            ->withExec(['composer', 'global', 'require', 'friendsofphp/php-cs-fixer'])
+            ->withExec(['composer', 'global', 'require', self::PACKAGE])
         ;
     }
 
@@ -34,7 +34,7 @@ final class PhpCsFixer
     public function fix(): Changeset
     {
         $directoryFormatter = static function (Directory $directory): Directory {
-            $result = dag()->directory();
+            $result = core()->directory();
 
             $paths = [
                 './.dagger/src',
@@ -79,7 +79,7 @@ final class PhpCsFixer
 
         if (0 !== $exitCode) {
             throw new QueryError(['errors' => [[
-                'message' => 'Please run "dagger call php-cs-fixer fix" to fix the issues.',
+                'message' => 'Please run "dagger api call php-cs-fixer fix" to fix the issues.',
                 'extensions' => [
                     'exitCode' => $exitCode,
                     'stdout' => $exec->stdout(),
