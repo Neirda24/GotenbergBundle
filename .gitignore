@@ -1,6 +1,7 @@
 /.phpunit.cache/
 /config/reference.php
 /coverage/
+/reports/
 /tests/fixtures/cache/
 /tests/fixtures/var/
 /var/
