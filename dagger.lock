@@ -5,6 +5,7 @@
 ["","git-latest",["github.com/dagger/php-sdk",["version","v1.9.0"]],"refs/tags/v1.9.0"]
 ["","git-latest",["github.com/dagger/sdk-helpers",["version","v1.0.16"]],"refs/tags/v1.0.16"]
 ["","git-sha",["github.com/Neirda24/dagger-php-module","main"],"a6b50d060928ddaa0995fe669fb4719e99af47d2"]
+["","git-sha",["github.com/Neirda24/dagger-php-module","test/check-reports"],"cf1bd481331fc39c4c80aefecc8f5876574b8ad3"]
 ["","git-sha",["github.com/dagger/php-sdk","refs/tags/v1.9.0"],"3e456ce11cd311df439e494d9b0a4864ed886858"]
 ["","git-sha",["github.com/dagger/sdk-helpers","refs/tags/v1.0.16"],"c28ce7c751e8f6b21d9f1a7fd71efe856c146c6b"]
 ["","oci-sha",["docker.io/composer/composer:latest-bin"],"sha256:d3e0428ae2845c9a97ffc106720a3eacd8316729f976b760b29c226a84fce6af"]
