@@ -50,47 +50,62 @@ Ensure your changes work as expected by running the test suite:
 ### With dagger (recommended)
 #### Requirements
 
-Make sure you have [dagger >= v0.19.7](https://docs.dagger.io/install) installed. Then run
+Make sure you have [dagger >= v1.0.0](https://docs.dagger.io/install) installed.
+The usual PHP tools come from [dagger-php-module](https://github.com/Neirda24/dagger-php-module), configured in `dagger.toml`. The module in `.dagger/src` holds the rest: the test matrices, the CI audit and the Gotenberg server. After changing it, run
 
 ```shell
-$ dagger develop
+$ dagger generate
 ```
 
 #### Run Tests
 
 ```shell
+$ # Run every check (PHPStan, PHPUnit, dependencies, coding style, documentation, workflows) with the latest stable symfony version
+$ dagger check
+
+$ # List the checks, then run a single one
+$ dagger check -l
+$ dagger check php/phpstan
+
+$ # Run a single tool with your own arguments
+$ dagger api call php phpunit --args=--filter,HtmlPdfBuilder stdout
+$ dagger api call php phpstan --args=src/Builder
+
+$ # Apply coding style fixes and generate the auto documentation for builders
+$ dagger generate
+
+$ # Start a Gotenberg server on http://localhost:3000
+$ dagger start
+
 $ # Run the PHPUnit 'unit' test suite with specific symfony or / and php version
-$ dagger --progress=logs call test --symfony-version='6.4.*' --php-version='8.2' phpunit
+$ dagger --progress=logs api call test --symfony-version='6.4.*' --php-version='8.2' phpunit
 
 $ # Make sure all dependencies are explicitly added to composer.json
-$ dagger --progress=logs call test --symfony-version='6.4.*' --php-version='8.2' validate-dependencies
-
-$ # Generate the auto documentation for builders
-$ dagger call generate-docs
-
-$ # Apply coding style fixes
-$ dagger call php-cs-fixer fix
+$ dagger --progress=logs api call test --symfony-version='6.4.*' --php-version='8.2' validate-dependencies
 
 $ # Run all tests available with specific symfony / php versions
-$ dagger --progress=logs call test --symfony-version='6.4.*' --php-version='8.2' all
+$ dagger --progress=logs api call test --symfony-version='6.4.*' --php-version='8.2' all
 
 $ # Run all tests available with next symfony / php versions
-$ dagger --progress=logs call test --symfony-version='8.2.*' --minimum-stability='dev' --php-version='8.4' all
+$ dagger --progress=logs api call test --symfony-version='8.2.*' --minimum-stability='dev' --php-version='8.4' all
 
 $ # Show the matrix: maintained Symfony versions (symfony.com) x supported PHP versions (composer.json and php.net)
-$ dagger call matrix
+$ dagger api call matrix
+
+$ # Run the PHPUnit test suite with all supported version of both PHP and Symfony, as the CI does
+$ dagger api call phpunit-matrix
 
 $ # Run all tests available with all supported version of both PHP and Symfony
-$ dagger --progress=logs call tests-matrix all
+$ dagger --progress=logs api call tests-matrix all
 
-$ # Show the same matrix with a single PHP version per Symfony version, as the PHPStan job of the CI uses it
-$ dagger call matrix --lowest-php-only
+$ # Show the same matrix with a single PHP version per Symfony version, as PHPStan uses it in the CI
+$ dagger api call matrix --lowest-php-only
 
-$ # Run PHPStan on it
-$ dagger --progress=logs call tests-matrix --lowest-php-only phpstan
+$ # Run PHPStan on it, as the CI does
+$ dagger api call phpstan-matrix
 ```
 
-About the list of flags available (`dagger call test --help` or `dagger call tests-matrix --help`) :
+About the list of flags available (`dagger api call test --help` or `dagger api call tests-matrix --help`) :
 
 | flag                  | description                                                                                                                                                          |
 |-----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -99,23 +114,21 @@ About the list of flags available (`dagger call test --help` or `dagger call tes
 | `--php-version`       | Can be any tag from the [official PHP Docker image](https://github.com/docker-library/docs/blob/master/php/README.md#supported-tags-and-respective-dockerfile-links) |
 | `--lowest-php-only`   | `matrix` and `tests-matrix` only: keeps a single row per Symfony version, on its lowest PHP version.                                                                 |
 
-Here is the list of all `dagger call` functions you can do :
+Here is the list of all `dagger api call` functions you can do :
 
 ```shell
-$ dagger functions
+$ dagger api functions
 Name            Description
 ci              Provide a container with all dependencies installed and ready to check CI dependencies.
-generate-docs   Generates documentation and returns the ChangeSet to apply locally.
 matrix          Output the test matrix (maintained Symfony versions x supported PHP versions) as JSON.
-php-cs-fixer    Run php-cs-fixer. Returns the Directory diff.
 test            Provide a container with all dependencies installed and ready to run tests.
 tests-matrix    Execute all tests within matrix (PHP version, Symfony version).
 ```
 
-and here is the list of all tests available in `dagger call test` :
+and here is the list of all tests available in `dagger api call test` :
 
 ```shell
-$ dagger functions test # e.g.: dagger call test phpunit
+$ dagger api functions test # e.g.: dagger api call test phpunit
 Name                    Description
 all                     Run all tests.
 phpstan                 Run PHPStan and returns the container it ran in.
@@ -123,16 +136,6 @@ phpunit                 Run phpunit tests and returns the container it ran in.
 terminal                Get the container for tests.
 validate-dependencies   Validate composer dependencies and returns the container it ran in.
 versions                Output the versions used for tests.
-```
-
-and here is the list of all tests available in `dagger call php-cs-fixer` :
-
-```shell
-$ dagger functions php-cs-fixer # e.g.: dagger call php-cs-fixer fix
-Name    Description
-check   Throw an error if php-cs-fixer found some issues.
-diff    See diff from php-cs-fixer.
-fix     Apply changes from php-cs-fixer.
 ```
 
 ### Without dagger
@@ -152,9 +155,9 @@ Check your code for style violations:
 
 ```shell
 $ # Apply fixes
-$ dagger call php-cs-fixer fix
+$ dagger generate php/cs-fixer
 $ # See diff
-$ dagger call php-cs-fixer diff
+$ dagger check php/cs-fixer
 $ # or without dagger
 $ ./vendor/bin/php-cs-fixer fix --diff
 ```
@@ -162,7 +165,7 @@ $ ./vendor/bin/php-cs-fixer fix --diff
 ### Static Analysis
 
 ```shell
-$ dagger call test phpstan
+$ dagger check php/phpstan
 $ # or without dagger
 $ php -dmemory_limit=-1 ./vendor/bin/phpstan analyse
 ```
@@ -172,7 +175,7 @@ Detect potential issues in your code.
 ### Dependencies
 
 ```shell
-$ dagger call test validate-dependencies
+$ dagger check php/commands
 $ # or without dagger
 $ ./vendor/bin/composer-dependency-analyser
 ```
@@ -183,9 +186,9 @@ Detect potential issues in composer.json dependencies.
 
 ```shell
 $ # Check if everything is alright
-$ dagger call ci --gh-auth-token=cmd://"gh auth token" check
+$ dagger api call ci --gh-auth-token=cmd://"gh auth token" check
 $ # Apply autofixes (may require manual changes)
-$ dagger call ci --gh-auth-token=cmd://"gh auth token" autofix
+$ dagger api call ci --gh-auth-token=cmd://"gh auth token" autofix
 ```
 
 ### Fix Issues
@@ -202,7 +205,7 @@ The project documentation is partially built from the source code.
 ### Update the documentation
 
 ```shell
-$ dagger call generate-docs
+$ dagger generate php/codegen
 $ # Or without dagger
 $ ./docs/generate.php
 ```

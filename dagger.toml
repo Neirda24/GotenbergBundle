@@ -1,0 +1,24 @@
+[modules.GotenbergBundle]
+source = ".dagger"
+main = true
+
+[modules.dagger-php-sdk]
+source = "github.com/dagger/php-sdk@v1.9.0"
+
+[sdks.php]
+module = "dagger-php-sdk"
+
+[sdks.php.scopes.".dagger"]
+is-module = true
+
+[modules.php]
+source = "github.com/Neirda24/dagger-php-module/php@main"
+
+[modules.php.settings]
+version = "8.4" # The lowest PHP version of the latest stable Symfony
+dependencies = "HIGHEST"
+globalPackages = ["friendsofphp/php-cs-fixer:3.95.32"]
+exclude = ["!.dagger/src"]
+phpunitArgs = ["--display-all-issues"]
+commands = ["composer-dependency-analyser --show-all-usages"]
+codegen = ["php docs/generate.php"]
