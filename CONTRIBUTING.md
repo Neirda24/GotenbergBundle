@@ -51,7 +51,7 @@ Ensure your changes work as expected by running the test suite:
 #### Requirements
 
 Make sure you have [dagger >= v1.0.0](https://docs.dagger.io/install) installed.
-After changing the module in `.dagger/src`, run
+The usual PHP tools come from [dagger-php-module](https://github.com/Neirda24/dagger-php-module), configured in `dagger.toml`. The module in `.dagger/src` holds the rest: the test matrices, the CI audit and the Gotenberg server. After changing it, run
 
 ```shell
 $ dagger generate
@@ -60,12 +60,16 @@ $ dagger generate
 #### Run Tests
 
 ```shell
-$ # Run every check (PHPStan, PHPUnit, dependencies, coding style, documentation, workflows) with the default symfony / php versions
+$ # Run every check (PHPStan, PHPUnit, dependencies, coding style, documentation, workflows) with the latest stable symfony version
 $ dagger check
 
 $ # List the checks, then run a single one
 $ dagger check -l
-$ dagger check phpstan
+$ dagger check php/phpstan
+
+$ # Run a single tool with your own arguments
+$ dagger api call php phpunit --args=--filter,HtmlPdfBuilder stdout
+$ dagger api call php phpstan --args=src/Builder
 
 $ # Apply coding style fixes and generate the auto documentation for builders
 $ dagger generate
@@ -116,9 +120,7 @@ Here is the list of all `dagger api call` functions you can do :
 $ dagger api functions
 Name            Description
 ci              Provide a container with all dependencies installed and ready to check CI dependencies.
-generate-docs   Generates documentation and returns the ChangeSet to apply locally.
 matrix          Output the test matrix (maintained Symfony versions x supported PHP versions) as JSON.
-php-cs-fixer    Run php-cs-fixer. Returns the Directory diff.
 test            Provide a container with all dependencies installed and ready to run tests.
 tests-matrix    Execute all tests within matrix (PHP version, Symfony version).
 ```
@@ -134,16 +136,6 @@ phpunit                 Run phpunit tests and returns the container it ran in.
 terminal                Get the container for tests.
 validate-dependencies   Validate composer dependencies and returns the container it ran in.
 versions                Output the versions used for tests.
-```
-
-and here is the list of all tests available in `dagger api call php-cs-fixer` :
-
-```shell
-$ dagger api functions php-cs-fixer # e.g.: dagger api call php-cs-fixer fix
-Name    Description
-check   Throw an error if php-cs-fixer found some issues.
-diff    See diff from php-cs-fixer.
-fix     Apply changes from php-cs-fixer.
 ```
 
 ### Without dagger
@@ -163,9 +155,9 @@ Check your code for style violations:
 
 ```shell
 $ # Apply fixes
-$ dagger api call php-cs-fixer fix
+$ dagger generate php/cs-fixer
 $ # See diff
-$ dagger api call php-cs-fixer diff
+$ dagger check php/cs-fixer
 $ # or without dagger
 $ ./vendor/bin/php-cs-fixer fix --diff
 ```
@@ -173,7 +165,7 @@ $ ./vendor/bin/php-cs-fixer fix --diff
 ### Static Analysis
 
 ```shell
-$ dagger api call test phpstan
+$ dagger check php/phpstan
 $ # or without dagger
 $ php -dmemory_limit=-1 ./vendor/bin/phpstan analyse
 ```
@@ -183,7 +175,7 @@ Detect potential issues in your code.
 ### Dependencies
 
 ```shell
-$ dagger api call test validate-dependencies
+$ dagger check php/commands
 $ # or without dagger
 $ ./vendor/bin/composer-dependency-analyser
 ```
@@ -213,7 +205,7 @@ The project documentation is partially built from the source code.
 ### Update the documentation
 
 ```shell
-$ dagger api call generate-docs
+$ dagger generate php/codegen
 $ # Or without dagger
 $ ./docs/generate.php
 ```

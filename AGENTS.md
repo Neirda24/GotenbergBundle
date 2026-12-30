@@ -27,7 +27,9 @@ sources (URLs, HTML, Markdown, Office documents, etc.).
 
 - Use [dagger >= v1.0.0](https://docs.dagger.io/install)
 - Run `dagger check` to run every check (PHPStan, PHPUnit, dependencies, coding
-style, documentation, workflows) with the default symfony / php versions.
+style, documentation, workflows) with the latest stable symfony version.
+- Run `dagger api call php phpunit --args=--filter,HtmlPdfBuilder stdout` to run some tests
+only. `--args` works for `phpstan` and `cs-fixer` too.
 - Run `dagger generate -y` to fix the coding style and generate the auto API
 documentation for builders. Run it too after changing the module in `.dagger/src`.
 - Run `dagger api call test --symfony-version '6.4.*' --php-version '8.2' phpunit`

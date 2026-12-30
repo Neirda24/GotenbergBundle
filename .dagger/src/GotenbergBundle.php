@@ -10,16 +10,13 @@ use Dagger\Attribute\Check;
 use Dagger\Attribute\DaggerFunction;
 use Dagger\Attribute\DaggerObject;
 use Dagger\Attribute\Doc;
-use Dagger\Attribute\Generate;
 use Dagger\Attribute\ReturnsListOfType;
 use Dagger\Attribute\Up;
-use Dagger\Changeset;
 use Dagger\Container;
 use Dagger\Directory;
 use Dagger\Secret;
 use Dagger\Service;
 use Dagger\Workspace;
-use DaggerModule\Test\PhpCsFixer;
 use function Amp\async;
 use function Amp\Future\await;
 use function Dagger\core;
@@ -267,58 +264,10 @@ class GotenbergBundle
 
     #[DaggerFunction]
     #[Check]
-    #[Doc('Static analysis with PHPStan, on the default PHP and Symfony versions.')]
-    public function phpstan(): void
-    {
-        $this->test()->phpstan();
-    }
-
-    #[DaggerFunction]
-    #[Check]
-    #[Doc('PHPUnit test suite, on the default PHP and Symfony versions.')]
-    public function phpunit(): void
-    {
-        $this->test()->phpunit();
-    }
-
-    #[DaggerFunction]
-    #[Check]
-    #[Doc('Every dependency the code uses is declared in composer.json.')]
-    public function dependencies(): void
-    {
-        $this->test()->validateDependencies();
-    }
-
-    #[DaggerFunction]
-    #[Check]
     #[Doc('Audit of the GitHub workflows with zizmor.')]
     public function zizmor(): void
     {
         $this->ci()->zizmor()->check()->sync();
-    }
-
-    #[DaggerFunction]
-    #[Generate]
-    #[Doc('Generates documentation and returns the ChangeSet to apply locally.')]
-    public function generateDocs(
-        Container|null $symfonyContainer = null,
-    ): Changeset {
-        $symfonyContainer ??= $this->symfonyContainer($this->source);
-
-        $generatedDocs = core()->directory()->withDirectory('./docs', $symfonyContainer
-            ->withExec(['./docs/generate.php'])
-            ->directory('./docs'),
-        );
-
-        return $generatedDocs->changes(core()->directory()->withDirectory('./docs', $this->source->directory('./docs')));
-    }
-
-    #[DaggerFunction]
-    #[Generate]
-    #[Doc('Fix the coding style with php-cs-fixer.')]
-    public function codingStyle(): Changeset
-    {
-        return $this->phpCsFixer()->fix();
     }
 
     #[DaggerFunction]
@@ -328,16 +277,6 @@ class GotenbergBundle
         string $gotenbergVersion = self::DEFAULT_GOTENBERG_VERSION,
     ): Service {
         return $this->gotenbergService($gotenbergVersion);
-    }
-
-    #[DaggerFunction]
-    #[Doc('Run php-cs-fixer. Returns the Directory diff.')]
-    public function phpCsFixer(
-        Container|null $symfonyContainer = null,
-    ): PhpCsFixer {
-        $symfonyContainer ??= $this->symfonyContainer($this->source);
-
-        return new PhpCsFixer($this->source, $symfonyContainer);
     }
 
     #[DaggerFunction]
